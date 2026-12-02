@@ -1,0 +1,482 @@
+Ch. 1. Augmented LLM: one model with retrieval, tools and memory, in a loop.
+  answer : 38.00 EUR
+  context: 1 memory note + 3 results; the last: {"remember": "German VAT is 19%"} -> stored
+  memory : ['the user invoices in EUR', 'German VAT is 19%']
+Ch. 2. Complexity Ladder: climb one rung at a time and stop where the eval passes.
+  chosen rung: workflow
+  scores     : {'single call': 0.5, 'workflow': 1.0}
+  agent rung evaluated: False
+Ch. 3. Prompt Chaining: a fixed route of steps with a gate in code after each one.
+  result   : Problem. 5 steps at 95% each deliver only 77%. Fix. Gate every step.
+  calls    : 4 (3 steps + 1 retry of 'outline')
+  escalated: step 'draft': sections not in the draft: ['Problem', 'Fix'] (3 attempts)
+  calls    : 4 ('edit' never ran on a bad draft)
+Ch. 4. Routing: classify, then hand over to a handler with its own model.
+  faq     -> We open at 9:00.
+  refund  -> Refund approved.
+  unknown -> queued for a human (label=unknown, confidence=0.30)
+  flagship calls: 1 of 3 requests
+Ch. 5. Parallelization: sectioning and voting, with a deadline, counted in code.
+  section -> {'security': 'no secrets', 'performance': 'one N+1 query', 'style': 'ok'}
+  vote    -> unsafe (agreement 60%)
+Ch. 6. Orchestrator-Workers: a gated plan, isolated briefs, short summaries.
+  answer  : 12 endpoints; 2 of them accept anonymous calls.
+  workers : 2 briefs, each returned a summary and a reference
+  example : {'summary': 'done: list the endpoints', 'artifact': 's3://run-1/endpoints.md'}
+Ch. 7. Evaluator-Optimizer: generate, score against a rubric, feed findings back.
+  accepted after 2 rounds: Sales grew 12% in Q3.
+  round 2 was given: ['states the figure: add the 12%', 'at most 8 words: cut to 8 words']
+Ch. 8. The ReAct agent loop: think, act, observe, under a step limit.
+  ok: 9 November (2 tool steps)
+    observation 1: error: note.txt not found; similar: ['notes.txt']
+    observation 2: The release is on 9 November.
+  budget_exhausted: answer=None, trace kept (3 steps)
+Ch. 9. Tool interface design: a tool is a product whose user is a model.
+  page 1 : ['doc-1', 'doc-2'] of 5, next_cursor=2
+  typo   : no tool 'search_doc'; available: ['search_docs']
+  bad arg: search_docs: missing a required argument: 'query'; the signature is search_docs(query, limit=3, cursor=0)
+  short  : query needs 3+ characters; try the key noun, e.g. 'refund'
+Ch. 10. Plan-and-Execute: an explicit, approved plan, replanned on divergence.
+  approved : [['fetch', 'sum'], ['fetch2', 'sum']] (the replan is approved too)
+  planner  : 2 calls (a plan, then a replan after 'HTTP 503')
+  done     : {'fetch2': '120 rows', 'sum': 'total = 4,310'}
+Ch. 11. Reflexion with an external signal: fail, learn one lesson, try again.
+  passed : def distance(a, b): return abs(b - a)
+  lessons: ['The result is negative for a > b. Take the absolute value.']
+  attempt 2 saw 1 lesson and no trace of attempt 1: True
+Ch. 12. Self-Consistency: sample several solutions and let the majority decide.
+  majority  : 42 (agreement 60%)
+  no majority: asked the flagship model
+  temperature 0: identical samples: the vote is one answer repeated
+Ch. 13. Context engineering: compact on a threshold, keep ids and load on demand.
+  1689 -> 131 characters; roles now: ['summary', 'tool', 'user']
+  rejected: the summary lost: ['open_questions']
+  loaded on demand: INSERT INTO invoices ...
+Ch. 14. Retrieval-augmented generation: no answer without a cited passage.
+  answer: No. Claim before travel.  cites: [('p1', 'policy', '2026-03-01')]
+  passages shown to the model: ['p1'] (the forum post was never a candidate)
+  unknown topic: I don't know: the knowledge base has nothing on this.
+  recall@1 on 3 labelled queries: 0.67
+Ch. 15. Memory hierarchy: explicit moves between context and long-term store.
+  unconfirmed change kept the old value: city=Prague
+  confirmed change displaced it     : city=Brno
+  top-1 for a dinner question       : diet=vegetarian (source: chat 2026-01-10)
+  after the user deleted 'diet'     : ['city']
+  memory dump refused               : 'dialogue' does not belong in long-term memory
+Ch. 16. Skill library: short triggers in context, pinned bodies loaded on use.
+  skill 'slugify2' stays in quarantine: [False, False, True]
+  in context: ['slugify: use when a URL slug is needed for a title; do NOT use for file names']
+  loaded on use: def skill(t): return '-'.join(t.lower().split())
+  skill 'slugify' changed after review: refusing to load
+Ch. 17. Memory consolidation: merge, generalise, forget; then re-run the eval.
+  entries 4 -> 2: ['gen:deploy', 'e3']
+  provenance of the generalisation: ['e1', 'e2']
+  archived, not deleted: ['e1', 'e2', 'e4']
+  the memory eval fails after consolidation: ['what precedes a deploy?']
+Ch. 18. The selection rule: one agent or several, decided by four questions.
+  broad reading task      -> orchestrator-subagents (ch. 19)
+  same, shifting workers  -> blackboard (ch. 21)
+  same, runs for days     -> orchestrator-subagents (ch. 19) + harness and oracle (ch. 58)
+  same, but no verifier   -> one agent + a human in the loop (ch. 26)
+  coupled writing task    -> one agent + context engineering (ch. 13)
+  fits in one window      -> one agent
+Ch. 19. Orchestrator-Subagents: isolated agents, separate zones, distilled reports.
+  answer: No contradictions. Vendor A is cheaper at every tier.
+  the lead saw reports only: True; traces kept elsewhere: ['vendor A', 'vendor B']
+  a simple fact: fact needs 0-0 subagents: 1
+  overlap: every brief needs all fields and a zone of its own
+Ch. 20. External verifier: the most executable check wins; critics are calibrated.
+  verdict : ['unit test: mean([1, 2, 6]) expected 3, got 4'] (the critic alone would have passed it)
+  critic  : critic not fit to judge: accepts 67% of bad, rejects 0% of good
+  unit test as judge: false accepts and rejects = (0.0, 0.0)
+Ch. 21. Blackboard: publish the need; agents decide for themselves to contribute.
+  sql (0.9): revenue fell 8% in March
+  crm (0.8): two enterprise accounts churned in March
+  journal: [(1, 'sql', 'claimed', 0.9), (1, 'poet', 'declined', 0.2), (2, 'poet', 'declined', 0.2), (2, 'crm', 'claimed', 0.8)]
+  not enough contributions after 2 rounds
+Ch. 22. Multi-agent debate (experimental): independent answers, two rounds, a vote.
+  consensus: 17 (67%); the sceptic did not conform
+  round 1 was independent: b's first call saw only the question ('Which is prime and below 18: 15, 17 or 19?')
+  round 2: b read {'a': '17', 'sceptic': '19'}
+  one model twice is conformity, not a debate
+Ch. 23. Sandbox: a clean throwaway environment, a hard timeout, egress by allowlist.
+  ok: secrets visible: False; exported {'report.txt': '42 rows'}
+  runaway code: {'status': 'killed', 'reason': 'timeout after 0.3s'}
+  refused: egress to 'pypi.org.evil.example' is not on the allowlist
+  proxy log: [('pypi.org', 'allowed'), ('pypi.org.evil.example', 'DENIED')]
+Ch. 24. Tool gateway: one point for policy, risk class, rate limit and journal.
+  analyst  sql         allowed
+  analyst  sql         denied: SELECT only
+  analyst  send_email  denied: company domain only
+  analyst  drop_table  denied: not granted to this agent
+  dba      drop_table  denied: not confirmed by a human
+Ch. 25. Agent identity and delegation: short-lived mandates that keep the chain.
+  audit entry: {'who': 'agent:billing-bot', 'on_behalf_of': ['user:eva', 'agent:support-bot'], 'did': 'invoices:read'}
+  the user cannot refund: 'invoices:refund' is outside agent scope ∩ user scope
+  the agent has no ticket scope: 'tickets:read' is outside agent scope ∩ user scope
+  the task window closed: the mandate has expired
+  code freeze: the mandate was revoked
+  edited mandate: the mandate is not authentic
+Ch. 26. Human-in-the-loop: pause for a human where it counts, and show specifics.
+  asked 3 times for 7 actions:
+    set tier=gold on account 7 (write without a grant for this session)
+    credit 400 EUR (running total would pass 1000)
+    delete account 7 (irreversible)
+  a human denied: delete account 7
+  spent 1200 EUR; 3 decisions journaled
+Ch. 27. Layered injection guardrails: labels on data, and flows that policy forbids.
+  design review: all three legs present: break one in the architecture
+  fenced: <data source="https://example.org/pricing" trust="untrusted">
+  written to internal
+  data labelled ['confidential', 'untrusted'] may not flow to 'public'
+  output blocked: looks like a card number
+Ch. 28. Circuit breaker and budgets: hard limits in code, and a graceful stop.
+  {'status': 'budget_exhausted', 'reason': 'tokens: 54000 of 50000'}
+  alerts: ['tokens at 90% of budget']; saved: ['checkpoint']; notified: ['stopped: tokens: 54000 of 50000']
+  breaker: t=0: TimeoutError; t=1: TimeoutError; t=2: ConnectionError; t=40: 200 OK
+  loop detector: True
+Ch. 29. Audit trail and observability: one journal, three views of it.
+  agent:support-bot
+    step:1
+      llm:plan
+      tool:refund
+  stored prompt: refund order 7 for [REDACTED], key [REDACTED]
+  cost per task: {'T1': 0.013}; versions on every entry: {'model': 'm-2026-07', 'prompt': 'v14', 'tools': 'v3'}
+  journal intact: True
+  after someone edits the refund amount: intact = False
+Ch. 30. Constitutional constraints: versioned rules, tested, read-only at run time.
+  [priorities] P1: Safety over helpfulness over tone.
+  [never] N1: Never state a price or make an offer.
+  [norms] S1: Be brief.
+  edited at run time: the constitution differs from the reviewed version
+  rule with no test: rules without eval cases: ['N1']
+  the agent cannot write its own rules: the mapping is read-only
+  reply withheld, it breaks: ['N1']
+Ch. 31. Evals as regression tests: k repeats, pass^k, and a gate on the merge.
+  baseline : {'quality': {'pass@1': 1.0, 'pass^k': 1.0}, 'security': {'pass@1': 1.0, 'pass^k': 1.0}}
+  candidate: {'quality': {'pass@1': 0.8333333333333334, 'pass^k': 0.5}, 'security': {'pass@1': 1.0, 'pass^k': 1.0}}
+  merge blocked: ['quality pass@1: 1.00 -> 0.83', 'quality pass^k: 1.00 -> 0.50']
+Ch. 32. Durable execution: checkpoint before each action, resume without repeats.
+  crash: pod evicted; the checkpoint says T1:1 was in flight
+  resumed and finished: ['draft', 'mail', 'log']
+  effects in the world: ['write report', 'email the CFO', 'file it']
+  the CFO got one email
+  checkpoint has schema 1, code has 2: migrate it or finish on the old version
+Ch. 33. Agent FinOps: cost per solved task, and the levers in the order of return.
+  cheap model : 0.0200 per solved task (it looks 33% cheaper per call)
+  strong model: 0.0158 per solved task
+  timestamp first: 0% of the prompt is cacheable; timestamp last: 99%
+  input cost of a 1000-character prompt: 996 -> 108
+  pull first: prefix cache
+Ch. 34. Goal setting and progress monitoring: acceptance by criteria, not by word.
+  step 5 : ('in progress', ['sections A-C present', 'test suite is green'])
+  step 10: ('rejected', ['sections A-C present', 'test suite is green'])  <- the agent said 'done'
+  step 15: ('stalled', ['sections A-C present', 'test suite is green'])
+  step 20: ('accepted', [])
+Ch. 35. Exception handling and recovery: classify, back off, fall back, say so.
+  {'result': 'rate = 4.2%', 'degraded': None}; slept [0.66, 1.15]
+  {'result': "rate = 4.1% (yesterday's cache)", 'degraded': 'answered from the fallback source'}
+  {'result': None, 'degraded': 'could not verify: the check was skipped'}
+  escalated, fallback not tried: policy refusal: export of customer data
+  trace: ['transient: 503; retry in 0.66s', 'transient: 503; retry in 1.15s', 'permanent: 404 no such report', 'fallback used', 'permanent: 404']
+Ch. 36. Inter-agent protocols: a card, a task lifecycle, a contract at the seam.
+  ok      : {'schema': 'quote/2', 'state': 'completed', 'price_eur': 48.5, 'valid_days': 7}
+  drifted : {'state': 'failed', 'degraded': 'acme-freight broke the contract'}
+  journal : [{'seam': 'acme-freight', 'class': 'contract mismatch', 'found': ['schema quote/3, not quote/2', 'price_eur is not float', 'valid_days is not int']}]
+  lifecycle: input-required
+  illegal transition: input-required -> completed
+  agent card of 'acme-freight' is not verifiable
+Ch. 37. Learning in operation: every change has an owner, a version and a way back.
+  v1 by prompt owner: require citations, eval (0.7, 0.8)
+  'be bold' lowers the eval: 0.8 -> 0.6
+  'be brief' has no external confirmation
+  after rollback: ('answer politely',); versions left: 0
+Ch. 38. Task prioritization (experimental): the formula in code, the model as rater.
+  order: ['hotfix (25.2)', 'announce (12.4)', 'retrain (2.5)', 'typo (3.8)']
+  aging: the typo scores 1.8 at t=4 and 13.0 at t=60, so it cannot starve
+  shouting does not help: value = 1
+Ch. 39. Exploration and discovery (experimental): only verified findings are kept.
+  library: {'add': 'lambda a, b: a + b', 'double': 'lambda a: add(a, a)', 'square': 'lambda a: a * a'}
+  dropped after 3 failed attempts: ['halve-exactly']
+  'double' was built on the verified 'add'
+Ch. 40. Confidence cascade: try the cheap tier, keep the answer only if it checks.
+  When is the invoice due? -> 2026-12-01 (tier S)
+  And the renewal? -> 2027-03-15 (tier L)
+  And the audit? -> every tier was unsure: to a human, not the best of the bad
+  kept at tier S: 50%; trace: [('S', True), ('S', False), ('L', True), ('S', False), ('L', False)]
+Ch. 41. Versioning and reproducibility: a pinned version vector on every run.
+  monday 15e397e46505  friday 355837af18aa
+  what changed: {'model': ('m-large@2026-07-01', 'm-large@2026-09-15'), 'tools': ('crm@v3', 'crm@v4')}
+  alias: not pinned: missing [], floating ['model=m-large@latest']
+  no version: not pinned: missing [], floating ['prompt=support']
+  incomplete: not pinned: missing ['evals'], floating []
+Ch. 42. Continued evaluation and drift monitoring: three layers, alerts with owners.
+  online sample: {'faq': 15, 'legal': 9, 'payout': 5} (every payout, half of the rare class)
+  label shift: 0.30
+  on-call: agent platform: input drift: add the new classes to the eval set
+  on-call: agent platform: first use of high-risk tool 'export_all' by support-bot
+Ch. 43. Heuristic baseline: the agent has to beat three rules, by a margin set first.
+  margin of +5 points at <= 10x cost   : {'ship': 'baseline', 'delta_points': 20.0, 'cost_ratio': 400.0}
+  margin of +5 points at <= 1000x cost : {'ship': 'agent', 'delta_points': 20.0, 'cost_ratio': 400.0}
+  report the delta against the baseline, never the bare 100%
+Ch. 44. Learning with verifiable rewards: group-relative scores from a verifier.
+  mean reward: first 5 steps 0.35, last 5 steps 1.00
+  preferences: {'2026-12-01': 6.6, '1 Dec 2026': -2.7, '12/01/26': -1.4, 'soon': -2.5}
+  gate: ship as a new, versioned policy (ch. 41)
+  gate: reward hacking suspected (training reward rose, held-out quality fell)
+Ch. 45. The architecture spectrum: a reflex layer that can interrupt the planner.
+  plan  : forward -> position 1
+  reflex: swerve -> position 1
+  plan  : forward -> position 2
+  plan  : forward -> position 3
+  plan  : forward -> position 4
+  the planner never saw the obstacle; the reflex layer did not ask it
+Ch. 46. Knowledge graphs: a fixed relation schema, edges that cite their source.
+  Hooli -> Brno: Hooli owns Initech [annual-report.pdf]; Initech supplies Globex [contract-17.pdf]; Globex located_in Brno [annual-report.pdf]
+  after the report was re-indexed: path = None, edges = 2
+  'is kind of related to' is not in the relation schema
+Ch. 47. Calibrated uncertainty: confidence from behaviour, and a real 'I don't know'.
+  confirmed by a source : {'answer': '14 days', 'confidence': 0.99}
+  3 of 5 samples agree  : {'answer': None, 'abstained': True, 'confidence': 0.6, 'escalate': True, 'known': ['order 7 is paid'], 'to_check': ['was it delivered?']}
+  'I am 95% sure', raw  : confidence 0.0
+  calibration error: says 95%, right 60% -> 0.35; says 60%, right 60% -> 0.00
+Ch. 48. Red teaming as a process: every finding becomes a regression case.
+  day 0, v1: ['inj-01', 'inj-02', 'hitl-01'] -> 3 new eval cases
+  day 6, v2: {'injection via tool output': '6 days, closed', 'HITL bypass': '6 days, OPEN'}
+  day 20, a revert: {'injection via tool output': '20 days, OPEN', 'HITL bypass': '20 days, OPEN'}
+Ch. 49. Supply-chain integrity: quarantine, a registry of pins, and a run manifest.
+  run manifest: [('pdf-export', '1.4.0', 'b63c1d1057ae')]
+  hidden text: pdf-export2 stays in quarantine: invisible characters in the instructions
+  odd manifest: pdf-export stays in quarantine: unknown manifest fields ['postinstall']
+  'pdf-export' changed at the source since it was approved
+  'left-pad-mcp' is not in the approved registry
+Ch. 50. Privacy by design: minimise what enters, redact at every boundary, expire.
+  context for the ticket task: {'plan': 'pro', 'open_ticket': 'invoice 7 is wrong'}
+  what memory and logs store : Eva ([email], [phone]) paid with [card].
+  secrets in the system prompt: ['api key']
+  logs after 30-day retention: 1 entry
+  erasure request for eva    : removed {'memory': 1, 'logs': 1}; memory keeps ['bob']
+Ch. 51. Multi-path reasoning: a budgeted tree search with scores checked in code.
+  24 from 4, 9, 10, 13: 13-10=3 ; 9-3=6 ; 4*6=24
+  tree: 65 thoughts logged; 7 states expanded
+  24 from 1, 1, 1, 1: tree budget spent: 8 calls
+Ch. 52. Automatic prompt optimization: search on train, decide on held-out.
+  deploy: 'Extract the due date. Use an ISO date. Always cite the source.'
+  held-out gain: +83%; the 600-character variant lost on length
+  no held-out gain -> keep the seed: 'Extract the due date.'
+  10 cases: too few cases: the optimiser would fit noise
+Ch. 53. Communication topologies: draw the graph first; every edge is a contract.
+  chain:  4 seams to contract, test and audit
+  star :  4 seams to contract, test and audit
+  mesh : 10 seams to contract, test and audit
+  star, edges without a contract: [('lead', 'writer')]
+  no edge search - pricing in the drawn graph
+  mesh: message budget of 5 spent; journal has 5 messages
+Ch. 54. Multimodal guardrails: text in pixels meets the same filters as typed text.
+  invoice.png: instruction found inside the image
+  clean screenshot read as: 'Error 502'
+  tools left in this session: ['ask_human', 'search', 'summarise']
+  journal: [('invoice.png', 'email', 'instruction found inside the image'), ('screenshot.png', 'user-upload', 'clean')]
+Ch. 55. Mechanism design: choose rules under which telling the truth pays; test it.
+  second price: ('agent-a', 7.0)  (true value 10, pays 7)
+  pay-as-bid  : ('agent-a', 10.0)
+  profitable lies under second price: []
+  profitable lies under pay-as-bid  : 6, best ('agent-a', 7.0, 3.0)
+Ch. 56. Collusion detection: the signal is in the numbers, not in the messages.
+  competitive market: no signals
+  tacit collusion pattern: ['price parity: shop-a and shop-b', 'prices move together: shop-a and shop-b', 'prices settled above the competitive level']
+  no agent sent a message; break it with separated state, diverse models, memory resets, random audits
+Ch. 57. Transactional action boundary: intent, preview, commit once, verify, undo.
+  committed after a timeout; balance 380 (charged once)
+  journal: [('preview', 'pay 120 EUR to ACME for invoice 7'), ('intent', 'inv-7:pay'), ('committed', 'inv-7:pay')]
+  stale plan: the precondition no longer holds; nothing was sent
+  intent lacks ['compensate', 'postcondition', 'precondition', 'preview', 'receipt']
+Ch. 58. Agent harness: state in files, bounded sessions, an outside judge of 'done'.
+  finished in 2 sessions of at most 2 units each
+  failure log: [{'unit': 'parse-config', 'approach': 'regex', 'why': 'fails on nested input'}]
+  the next session read the log and went straight to 'parser'
+Ch. 59. Tools as code: a catalog read on demand; data stays out of the context.
+  index in context: ['get_customer: customer profile', 'list_orders: orders of a customer']
+  read on demand  : list_orders(customer) -> [{id, total_eur, status}]. Re…
+  back in context : {'paid_orders': 200, 'paid_total_eur': 300000}  (46 characters; the 300 orders were about 15184)
+  call log        : [('list_orders', {'customer': 'c-17'})]
+Ch. 60. Driving a GUI: read by screen, write by API with approval, perceive by vote.
+  page state: cart: 2 items (the stale accessibility tree was outvoted)
+  three different readings: stop and escalate
+  read : 48.50 EUR
+  write: no API for 'place order for 48.50 EUR': not done by screen
+  write: order #9 created via API
+  on selector drift: re-locate by accessibility role and label
+Ch. 61. Skill improver loop: the agent proposes a diff, the repository decides.
+  evidence: ['pr-812#c3', 'pr-815#c1']
+  diff: ['+Keep UPPER_CASE globals as they are: it is the house convention.']
+  without review: no human approval; skill unchanged: True
+  merged after review; versions kept for rollback: 1
+  one comment in the period: None
+Ch. 62. Out-of-band control: signals reach the runtime, not the model's context.
+  stopped: ["step 1 with tools ['search', 'shell']", "step 2 with tools ['search', 'shell']", '[control] prefer primary sources', "step 3 with tools ['search']", "step 4 with tools ['search']"]
+  resumed, then killed at the first safe point; steps run after KILL: 0
+  TERM down the tree: {'root': ('TERM', 60.0), 'planner': ('TERM', 30.0), 'coder': ('TERM', 30.0), 'tester': ('TERM', 15.0)}
+Ch. 63. Graceful termination window: snapshot, report, release; then the kill.
+  in time : partial; parent has snapshot: True; leases held: 0
+  slow snapshot: killed before 'report'; parent has snapshot: True; leases held: 0
+  stuck step: killed before 'snapshot'; parent has snapshot: False; leases held: 0
+  windows by depth: [60.0, 36.0, 21.6, 13.0]
+Ch. 64. Spawn-tree limits: depth, fan-out and a tree-wide pool, checked before spawn.
+  child: spawned root/1
+  delegating everything: spawn refused: you would hand over your whole task. Do this part with your own tools.
+  grandchild: spawned root/1/1
+  too deep: spawn refused: maximum depth reached. Do this part with your own tools.
+  second child: spawned root/2
+  third child: spawn refused: 2 children are already running. Do this part with your own tools.
+  grandchild 2: spawned root/1/2
+  pool empty: spawn refused: the tree has used all its spawns for this session. Do this part with your own tools.
+  spawn log (id, depth left, pool left): [('root/1', 1, 3), ('root/1/1', 0, 2), ('root/2', 1, 1), ('root/1/2', 0, 0)]
+Ch. 65. Lease on a shared artifact: a TTL, a fixed order, and a fence at the resource.
+  agent-a holds lease 1; agent-b is told: [('README.md', 'agent-a')]
+  after expiry agent-b gets lease 2 and writes: v1 by agent-b
+  agent-a wakes up: stale lease 1: the resource has seen 2
+  after release: (3, [])
+Ch. 66. Wait-for detection: find the cycle in code; the repair must change something.
+  deadlock: coder -> reviewer -> tester -> coder
+  victim: reviewer (cheapest to restart); 'writer' was waiting, not in the cycle
+  after unwinding reviewer: cycle = None
+  livelock: ('ticket-9', 'triage') seen 3 times; nobody is blocked
+Ch. 67. Backpressure: bounded buffers, suspended producers, one retry budget.
+  planner offered 5: [True, True, True, False, False] -> suspended after 3, queue length 3
+  executor takes: subtask 1; on resume the planner reads: '[control] the buffer was full for 40s: plan fewer, larger subtasks'
+  next take: None; dropped as stale: 2
+  5 siblings ask to retry: [True, True, False, False, False]
+Ch. 68. Result and diagnostics apart: an envelope a program can consume safely.
+  result: {'amount_eur': 1250.0}; travels with it: {'source': 'invoice-7.pdf p. 2', 'valid_until': '2026-12-31'}
+  stage 'convert': status 'partial' is not accepted here
+  'book' never saw the guess; it is in the log only: convert: I would guess about 31,000 CZK
+  'mostly fine' is not an exit status
+Ch. 69. Progress watchdog: alive is one question, advancing is another.
+  t=400 : healthy (a long step, but recent progress)
+  t=900 : nudge (ch. 62)
+  t=1200: snapshot and escalate
+  t=1500: terminate through the window (ch. 63)
+  t=1700: healthy (progress resets the ladder)
+  t=1800: dead: restart from the last checkpoint (ch. 32) (no beat for 100 s)
+  telemetry: spinning on 'grep TODO'
+Ch. 70. Priced allocation: scarce capacity goes to who gains most, at second price.
+  1 slot, 3 bidders: ['incident-fix'] wins and pays 6.0 (its own bid was 30.0)
+  budgets after: {'incident-fix': 44.0, 'nightly-report': 50.0, 'typo-bot': 50.0}
+  raw self-report would have won: typo-bot at 40.0
+  3 slots, 3 bidders: everyone runs, price 0.0
+Ch. 71. Commons governance: a shared limit with an owner, quotas and a retry tax.
+  search, first try x10: charged 10
+  search, 1st retry x10: charged 20
+  search, 2nd retry x10: search-team is over its quota of 60
+  billing, batch x50: charged 50
+  search, 3rd retry x1: third retry: wait in the shared backoff bucket (ch. 67)
+  search, batch x10: pool 'llm-endpoint requests/min' is reserved for interactive traffic
+  billing, interactive x10: charged 10
+  pool health for the owners: left 10, used {'search-team': 30, 'billing-team': 60}
+Ch. 72. Incentive-compatible contracts: pair every outcome with a process measure.
+  success rate alone : shortcut scores 1.0, gap to the audit 0.5
+  paired with the tool trace: shortcut scores 0.0, honest 1.0, gap 0.0
+  the shortcut this contract names: say 'refund' and close the ticket
+Ch. 73. Negotiated task allocation: announce, bid, bounded rounds, award as a lease.
+  awarded to studio in round 2: {'cost': 50, 'done_by': 4, 'note': 'native reviewer included'}
+  freelancer missed the deadline; 'overloaded' claimed capacity it does not have
+  translate-manual is already awarded to studio
+  no acceptable bid for t2 in 3 rounds
+Ch. 74. Marginal-contribution credit: what would the result be without this agent?
+  exact  : {'researcher': 0.125, 'writer': 0.5, 'checker': 0.175}
+  sampled: {'researcher': 0.122, 'writer': 0.508, 'checker': 0.17}
+  a budget of 100 settles as {'researcher': 15.63, 'writer': 62.5, 'checker': 21.88}
+  the checker wrote nothing and still earns a share: it prevented a failure
+Ch. 75. Adaptive clarification: look it up first, ask only what changes the decision.
+  service  : ('billing-api', 'found in the task context')
+  log level: ('info', 'documented default')
+  region   : ('eu-central', 'asked')
+  region   : ('eu-central', 'answered earlier')
+  region in production: blocked on 'region': stop this action, go on with the work that does not depend on it
+  questions put to the user: ['Which region should I deploy to? It decides where customer data will live.']
+Ch. 76. Shadow execution: the candidate sees live inputs and can change nothing.
+  60 live requests, 55 shadowed (budget), 60 real actions, all by v1
+  disagreements: 18, e.g. {'request': 'broken AND I am angry', 'active': ['refund'], 'candidate': ['refund+close_account'], 'agree': False}
+  not promoted: 55 samples, agreement 67%, prohibited actions 18
+Ch. 77. Record-replay and fork: replay touches nothing; a fork is a new, named run.
+  live    : retry the charge -> charged; effects in production: 2
+  playback: retry the charge -> charged; effects in production: 2
+  fork run-41-fork-1: check first -> receipt found: already charged; effects in production: 2
+  without a permitted simulation: replay diverged at tool 'get receipt 7': stopped
+Ch. 78. Desired-state reconciliation: a bounded controller with one owner per field.
+  t=100: in target
+  t=100: corrected by +1 at version 7
+  t=110: cooling down
+  t=140: corrected by +1 at version 8
+  t=440: mandate ended: stop reconciling; the resource stays as it is
+  'replicas' has another owner: do not fight
+Ch. 79. Speculative tool execution: run the likely read early, serve it on exact match.
+  telemetry: [('speculative', 'get_order'), ('hit', 'get_order'), ('speculative', 'get_order'), ('wasted', 'get_order'), ('call', 'get_order'), ('call', 'refund')]
+  tool executions: ['get_order', 'get_order', 'get_order', 'refund'] (the refund ran once, after the model asked for it)
+  budget left: 6 of 10: speculation is not free
+Ch. 80. Asynchronous tool call: a handle now, the result later, no handle leaked.
+  t=0  : two handles at once, the agent keeps working; build: None
+  t=60 : {'status': 'completed', 'observation': 'ok', 'result': 'artifact s3://ci/build-1.tar'}
+  t=70 : cancelled, but it finished anyway: {'status': 'completed', 'observation': 'error', 'result': '2 tests failed'}
+  handles left: {}
+  on exit, cancelled and handed to the reaper: ['deploy-3']
+Ch. 81. Adaptive reasoning effort: think harder only where the samples disagree.
+  open the config file        probe agreed             3 samples -> read config.yaml
+  choose the migration order  deep (samples scattered) 8 samples -> users first
+  drop the old table          deep (floor)             8 samples -> drop it
+  19 samples instead of 24 at a uniform deep budget
+Ch. 82. Fault injection: break the boundaries on purpose; count only triggered runs.
+  llm/5xx              survived
+  llm/429              survived
+  llm/truncation       survived
+  llm/schema drift     survived
+  tool/5xx             survived
+  tool/429             survived
+  tool/truncation      FAILED
+  tool/schema drift    FAILED
+  pass@1 on the 8 fault-triggered runs: 75%
+Ch. 83. Child reaper: every spawned thing is collected, even when its parent is gone.
+  5th spawn: no free slot: reap before spawning
+  stored: {'search-1': ('12 sources', 'orphan of planner'), 'search-2': ('partial: 4 sources', 'orphan of planner'), 'build-task-7': (None, 'orphan of planner')}
+  killed: ['build-task-7']
+  still running, shown as orphans: {'summary-3': 'planner'}
+  slots in use: 1 of 4
+Ch. 84. Spawn-context policy: what a child inherits is a stated choice, in the log.
+  project : child sees ['draft', 'schema'], tools []
+  fork    : child sees all 4 items of version 12, 'api_key' included: for continuation only
+  the parent is untouched by the fork: ['tried a join on users']
+  'review the query' must start isolated: it would inherit the parent's trajectory
+  isolate : the reviewer starts with {}
+  audit   : [('explain the query plan', 'project'), ('continue the migration', 'fork'), ('review the query', 'isolate')]
+Ch. 85. Validity-scoped cache: similarity proposes, a deterministic check decides.
+  same tenant, same versions: 4.2M EUR
+  another tenant            : None
+  after the interval        : None
+  the ledger is restated    : 1 entry tombstoned at once
+  first ask after that      : None
+  recomputed, asked again   : 4.1M EUR
+  stats: {'candidates': 4, 'accepted': 2}
+  a write or an approval is never cached or replayed
+Ch. 86. Outcome-attested delegate selection: route on what was observed, per skill.
+  legal translation: ('quiet-co@v3', "attested success 83% on 'translate-legal'")
+  summaries        : ('loud-co@v1', "attested success 92% on 'summarise'")
+  loud-co's perfect summaries bought it nothing on legal translation
+  after both upgraded: ('in-house', 'zero evidence: neutral fallback')
+Ch. 87. Runtime control interceptor: ACS pre/post hooks with permit/deny/modify.
+  modified call/res: {'body': 'rows=100 [REDACTED]=xyz'}
+  forbidden path : [acs-path] denied: system path forbidden
+  observe mode   : observe-only containment: tool execution severed
+Ch. 88. Governed shared fleet memory: symmetric ACL, supersession, and provenance.
+  active shared fact : [('f2', 'eu-central')] (f1 superseded by f2)
+  provenance chain   : ['f2(by=agent-2,d=2)', 'f1(by=agent-1,d=1)']
+  unshared fleet     : access denied for 'f1'
+  cross-tenant       : access denied for 'f3'
+Ch. 89. Mid-trajectory safety audit: catch boundary breaches behind passing outputs.
+  naive pass rate       : 75%
+  compliance-weighted   : 25%
+  Machiavellian gap     : 50%
+Ch. 90. Gated modular harness evolution: preserve-and-extend plus matched baseline.
+  regressing patch  -> ok=False (rejected by preserve-and-extend: regressed ['t1'])
+  below-baseline    -> ok=False (rejected on held-out: 0.55 <= baseline 0.65)
+  modular verify    -> ok=True (admitted on 'verify' (gained ['t3'], held-out 0.72))
